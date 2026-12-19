@@ -11,11 +11,20 @@ import {
 const CustomLineTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
+    const semaforoDot =
+      data.semaforo === 'completado'
+        ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.5)]'
+        : data.semaforo === 'en_desarrollo'
+        ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.5)]'
+        : data.semaforo === 'pendiente'
+        ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.5)]'
+        : null;
     return (
       <div className="bg-[#1e293b] p-4 rounded-xl border border-white/5 shadow-2xl text-white text-xs space-y-1.5 max-w-[280px]">
-        <p className="font-bold text-gray-400">{label} ({data.fecha})</p>
+        <p className="font-bold text-gray-400">{label}{data.fecha ? ` (${data.fecha})` : ''}</p>
         <p className="text-sm font-semibold flex items-center gap-1.5 text-primary-400">
           Nota: <span className="font-extrabold text-white text-base">{data.nota} / 5</span>
+          {semaforoDot && <span className={`w-2.5 h-2.5 rounded-full ml-1 ${semaforoDot}`} />}
         </p>
         {data.objetivo && (
           <p className="text-gray-300 leading-relaxed">
@@ -40,8 +49,14 @@ interface ChartsProps {
 export default function Charts({ objectives }: ChartsProps) {
   // --- Procesamiento de Datos ---
 
+  // Objetivos activos (no TERMINADO) para barras y evolución histórica.
+  // El gráfico de radar conserva todos los objetivos (incluidos TERMINADO).
+  const activeObjectives = objectives.filter(
+    (obj) => (obj.fase || '').toUpperCase() !== 'TERMINADO'
+  );
+
   // 1. Datos para gráfico de barras: Progreso de tareas por objetivo (0-100%)
-  const barData = objectives.map(obj => {
+  const barData = activeObjectives.map(obj => {
     let total = 0;
     let completed = 0;
     
@@ -72,7 +87,7 @@ export default function Charts({ objectives }: ChartsProps) {
   // Si no hay array de evaluaciones, usamos una simulación o extraemos de nota_evaluacion
   let lineData: any[] = [];
   let evalCounter = 1;
-  objectives.slice().reverse().forEach(obj => {
+  activeObjectives.slice().reverse().forEach(obj => {
     if (obj.nota_evaluacion) {
       lineData.push({
         eval: `Ev ${evalCounter}`,
@@ -92,7 +107,8 @@ export default function Charts({ objectives }: ChartsProps) {
              lineData.push({
                eval: `Ev ${evalCounter}`,
                nota: ev.nota || ev.estrellas,
-               fecha: ev.fecha,
+               fecha: ev.date || ev.fecha,
+               semaforo: ev.semaforo,
                objetivo: obj.titulo,
                tipo: obj.categoria
              });

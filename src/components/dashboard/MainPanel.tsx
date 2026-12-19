@@ -1,7 +1,8 @@
 "use client";
 
 import { PlayerProfile } from '@/lib/mock-data';
-import { Plus, Edit2 } from 'lucide-react';
+import { generatePlayerPdf } from '@/lib/generatePlayerPdf';
+import { Plus, Edit2, FileDown } from 'lucide-react';
 import ObjectiveCard from './ObjectiveCard';
 
 interface MainPanelProps {
@@ -109,20 +110,29 @@ export default function MainPanel({ player, onNewObjective, onEditObjective, onE
             </div>
           </div>
           
-          <div className="flex items-center gap-3 w-full md:w-auto mt-4 md:mt-0">
-            <button 
-              onClick={onEditPlayer}
-              className="p-3 text-gray-500 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-border-accent/30 rounded-lg transition-colors bg-white dark:bg-[#111424]"
-              title="Editar Perfil"
-            >
-              <Edit2 size={18} />
-            </button>
+          <div className="flex flex-col gap-2 w-full md:w-[216px] shrink-0 mt-4 md:mt-0">
             <button 
               onClick={onNewObjective}
-              className="bg-primary-700 hover:bg-primary-600 text-white border-2 border-transparent dark:bg-transparent dark:border-primary-500 dark:text-primary-500 dark:hover:bg-primary-600 dark:hover:text-white dark:shadow-[0_0_12px_rgba(212,64,99,0.3)] font-bold py-3 px-6 rounded-lg flex items-center gap-2 transition-all shadow-sm w-full md:w-auto justify-center"
+              className="bg-primary-700 hover:bg-primary-600 text-white border-2 border-transparent dark:bg-transparent dark:border-primary-500 dark:text-primary-500 dark:hover:bg-primary-600 dark:hover:text-white dark:shadow-[0_0_12px_rgba(212,64,99,0.3)] font-bold py-2.5 px-4 rounded-lg flex items-center gap-2 transition-all shadow-sm w-full justify-center text-sm whitespace-nowrap cursor-pointer"
             >
-              <Plus size={18} /> NUEVO OBJETIVO
+              <Plus size={16} /> NUEVO OBJETIVO
             </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button 
+                onClick={onEditPlayer}
+                className="py-2 px-3 text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-border-accent/30 rounded-lg transition-colors bg-white dark:bg-[#111424] flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                title="Editar Perfil"
+              >
+                <Edit2 size={14} /> EDITAR
+              </button>
+              <button 
+                onClick={() => generatePlayerPdf(player)}
+                className="py-2 px-3 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-500/15 border border-sky-200 dark:border-sky-400/40 rounded-lg transition-colors bg-white dark:bg-[#111424] flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                title="Generar PDF del perfil del jugador"
+              >
+                <FileDown size={14} /> PDF
+              </button>
+            </div>
           </div>
         </div>
 
@@ -142,13 +152,19 @@ export default function MainPanel({ player, onNewObjective, onEditObjective, onE
              </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {player.objetivos.map(obj => (
-                <ObjectiveCard 
-                  key={obj.id} 
-                  objective={obj} 
-                  onEdit={() => onEditObjective(obj.id)} 
-                />
-              ))}
+              {[...player.objetivos]
+                .sort((a, b) => {
+                  const aTerminado = (a.fase || '').toUpperCase() === 'TERMINADO' ? 1 : 0;
+                  const bTerminado = (b.fase || '').toUpperCase() === 'TERMINADO' ? 1 : 0;
+                  return aTerminado - bTerminado;
+                })
+                .map(obj => (
+                  <ObjectiveCard 
+                    key={obj.id} 
+                    objective={obj} 
+                    onEdit={() => onEditObjective(obj.id)} 
+                  />
+                ))}
             </div>
           )}
         </div>

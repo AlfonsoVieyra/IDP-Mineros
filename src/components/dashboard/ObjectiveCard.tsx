@@ -17,7 +17,7 @@ export default function ObjectiveCard({ objective, onEdit }: ObjectiveCardProps)
                       'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400';
 
   const statusDotColor = isCompleted ? 'bg-green-500' : isDev ? 'bg-yellow-500' : 'bg-red-500';
-  const statusText = objective.estado.replace('_', ' ').toUpperCase();
+  const statusText = isCompleted ? 'ÓPTIMO' : isDev ? 'OPTIMIZAR' : 'EN PROCESO';
 
   const getIcon = () => {
     switch (objective.categoria) {

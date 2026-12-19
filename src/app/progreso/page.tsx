@@ -215,19 +215,21 @@ export default function ProgresoPage() {
           )}
         </div>
 
-        {/* Fichas de Objetivos Individuales */}
-        {objectives.length > 0 ? (
+        {/* Fichas de Objetivos Individuales (excluye objetivos en fase TERMINADO) */}
+        {objectives.filter(obj => (obj.fase || '').toUpperCase() !== 'TERMINADO').length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {objectives.map((obj) => {
+            {objectives
+              .filter(obj => (obj.fase || '').toUpperCase() !== 'TERMINADO')
+              .map((obj) => {
               const statusColor = 
                 obj.estado === 'completado' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' : 
                 obj.estado === 'en_desarrollo' ? 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 border-yellow-500/20' : 
                 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20';
 
               const statusLabel = 
-                obj.estado === 'completado' ? 'Completado' : 
-                obj.estado === 'en_desarrollo' ? 'En Curso' : 
-                'Pendiente';
+                obj.estado === 'completado' ? 'Óptimo' : 
+                obj.estado === 'en_desarrollo' ? 'Optimizar' : 
+                'En proceso';
 
               return (
                 <div 
@@ -331,9 +333,9 @@ export default function ProgresoPage() {
                         activeObjective.estado === 'en_desarrollo' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' : 
                         'bg-red-500/10 text-red-400 border-red-500/20'
                       }`}>
-                        {activeObjective.estado === 'completado' ? 'Completado' : 
-                         activeObjective.estado === 'en_desarrollo' ? 'En Curso' : 
-                         'Pendiente'}
+                        {activeObjective.estado === 'completado' ? 'Óptimo' : 
+                         activeObjective.estado === 'en_desarrollo' ? 'Optimizar' : 
+                         'En proceso'}
                       </span>
                     </div>
                     <h2 className="text-xl font-extrabold flex items-center gap-2.5">

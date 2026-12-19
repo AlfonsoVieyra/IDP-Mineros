@@ -32,6 +32,14 @@ export interface Plantilla {
   updated_at: string;
 }
 
+export interface EvaluacionHistorial {
+  id: string;
+  date: string;
+  nota: number;
+  semaforo?: EstadoObjetivo;
+  feedback: string;
+}
+
 export interface ObjetivoIDP {
   id: string;
   jugador_id: string;

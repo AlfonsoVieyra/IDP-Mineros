@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { PlayerProfile } from '@/lib/mock-data';
+import { EstadoObjetivo, EvaluacionHistorial } from '@/types/database';
 import { X, Sparkles, Check, Trash2, Calendar, Plus } from 'lucide-react';
 
 interface NewObjectiveModalProps {
@@ -38,11 +39,16 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
   const [nuevoRecurso, setNuevoRecurso] = useState({ tipo: 'video', url: '', titulo: '' });
 
   // ESTADO DE EVALUACION
-  const [evaluacion, setEvaluacion] = useState({
+  const [evaluacion, setEvaluacion] = useState<{
+    nota: number;
+    semaforo: EstadoObjetivo | '';
+    feedback: string;
+  }>({
     nota: 0,
+    semaforo: '',
     feedback: ''
   });
-  const [historialEvaluaciones, setHistorialEvaluaciones] = useState<{id: string, date: string, nota: number, feedback: string}[]>([]);
+  const [historialEvaluaciones, setHistorialEvaluaciones] = useState<EvaluacionHistorial[]>([]);
 
   useEffect(() => {
     if (initialData && isOpen) {
@@ -61,7 +67,7 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
         plan_accion: initialData.plan_accion || ''
       });
       
-      setEvaluacion({ nota: 0, feedback: '' });
+      setEvaluacion({ nota: 0, semaforo: '', feedback: '' });
 
       if (initialData.historial_evaluaciones) {
         try {
@@ -108,7 +114,7 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
       });
       setTareas([]);
       setRecursos([]);
-      setEvaluacion({ nota: 0, feedback: '' });
+      setEvaluacion({ nota: 0, semaforo: '', feedback: '' });
       setHistorialEvaluaciones([]);
       setShowRecursoForm(false);
     }
@@ -249,22 +255,34 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
   const tareasCompletadas = tareas.filter(t => t.completed).length;
   const porcentajeTareas = tareas.length === 0 ? 0 : Math.round((tareasCompletadas / tareas.length) * 100);
 
+  const isEvaluacionCompleta =
+    evaluacion.nota >= 1 &&
+    evaluacion.nota <= 5 &&
+    evaluacion.semaforo !== '' &&
+    evaluacion.feedback.trim().length > 0;
+
   const handleAgregarEvaluacion = () => {
-    if (evaluacion.nota === 0 && !evaluacion.feedback.trim()) return;
+    if (!isEvaluacionCompleta || !evaluacion.semaforo) return;
     
-    const nuevaEval = {
+    const nuevaEval: EvaluacionHistorial = {
       id: Date.now().toString(),
       date: new Date().toISOString().split('T')[0],
       nota: evaluacion.nota,
-      feedback: evaluacion.feedback
+      semaforo: evaluacion.semaforo,
+      feedback: evaluacion.feedback.trim()
     };
     
     setHistorialEvaluaciones([nuevaEval, ...historialEvaluaciones]);
-    setEvaluacion({ nota: 0, feedback: '' });
+    setFormData(prev => ({ ...prev, estado: evaluacion.semaforo as EstadoObjetivo }));
+    setEvaluacion({ nota: 0, semaforo: '', feedback: '' });
   };
 
   const handleEliminarEvaluacion = (id: string) => {
-    setHistorialEvaluaciones(historialEvaluaciones.filter(e => e.id !== id));
+    const nuevas = historialEvaluaciones.filter(e => e.id !== id);
+    setHistorialEvaluaciones(nuevas);
+    if (nuevas.length > 0 && nuevas[0].semaforo) {
+      setFormData(prev => ({ ...prev, estado: nuevas[0].semaforo! }));
+    }
   };
 
   return (
@@ -321,8 +339,9 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
                   <div className="flex gap-1.5 ml-2">
                     {player.objetivos.length > 0 ? (
                       player.objetivos.map(obj => {
-                        const colorClass = obj.estado === 'completado' ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)]' : 
-                                           obj.estado === 'en_desarrollo' ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.4)]' : 
+                        const estadoActual = initialData?.id === obj.id ? formData.estado : obj.estado;
+                        const colorClass = estadoActual === 'completado' ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)]' : 
+                                           estadoActual === 'en_desarrollo' ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.4)]' : 
                                            'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.4)]';
                         return <div key={obj.id} className={`w-3 h-3 rounded-full border border-black/20 ${colorClass}`}></div>;
                       })
@@ -355,18 +374,10 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
             </div>
           </div>
 
-          {/* Banner IA */}
-          <div className="bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-lg p-3 flex items-start sm:items-center gap-3 mb-6 text-indigo-800 dark:text-indigo-300">
-            <Sparkles size={18} className="shrink-0 mt-0.5 sm:mt-0" />
-            <p className="text-xs sm:text-sm">
-              <strong>Funciones IA activas:</strong> Sugerir objetivos tácticos, generar planes de acción detallados e informes de progreso automáticos.
-            </p>
-          </div>
-
           {/* Contenido según pestaña */}
           {activeTab === 'OBJETIVO' && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Tipo de Objetivo *</label>
                   <select 
@@ -389,23 +400,6 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
                       onChange={e => setFormData({...formData, fecha_inicio: e.target.value})}
                       className="w-full bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-primary-500 outline-none" 
                     />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Estado Semáforo *</label>
-                  <div className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-lg p-2.5 flex items-center justify-center gap-4 h-[42px]">
-                    <button 
-                      onClick={() => setFormData({...formData, estado: 'pendiente'})}
-                      className={`w-5 h-5 rounded-full bg-red-500 transition-all ${formData.estado === 'pendiente' ? 'ring-2 ring-red-500/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(239,68,68,0.5)]' : 'opacity-40 hover:opacity-80'}`}
-                    ></button>
-                    <button 
-                      onClick={() => setFormData({...formData, estado: 'en_desarrollo'})}
-                      className={`w-5 h-5 rounded-full bg-yellow-400 transition-all ${formData.estado === 'en_desarrollo' ? 'ring-2 ring-yellow-400/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(250,204,21,0.5)]' : 'opacity-40 hover:opacity-80'}`}
-                    ></button>
-                    <button 
-                      onClick={() => setFormData({...formData, estado: 'completado'})}
-                      className={`w-5 h-5 rounded-full bg-green-500 transition-all ${formData.estado === 'completado' ? 'ring-2 ring-green-500/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'opacity-40 hover:opacity-80'}`}
-                    ></button>
                   </div>
                 </div>
               </div>
@@ -646,17 +640,18 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
           {activeTab === 'EVALUACIONES' && (
             <div className="animate-in fade-in slide-in-from-right-4 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-6">
+                <div className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-6 flex flex-col">
                   <h3 className="font-bold uppercase mb-4 flex items-center gap-2">
                     <span className="text-indigo-500">🏆</span> Registrar Evaluación Técnica
                   </h3>
                   
                   <div className="mb-4">
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Nota de desempeño</label>
+                    <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Nota de desempeño *</label>
                     <div className="grid grid-cols-5 gap-2">
                       {[1,2,3,4,5].map(n => (
                         <button 
                           key={n} 
+                          type="button"
                           onClick={() => setEvaluacion({...evaluacion, nota: n})}
                           className={`py-2 rounded-lg border text-sm font-bold transition-all ${evaluacion.nota === n ? 'bg-primary-600 text-white border-primary-600 shadow-md shadow-primary-600/20 transform scale-105' : 'bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-border-accent/30 text-gray-600 dark:text-gray-300 hover:border-primary-500'}`}
                         >
@@ -671,8 +666,8 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
                     </div>
                   </div>
 
-                  <div className="mb-4">
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Notas de evolución y feedback</label>
+                  <div className="flex-1 flex flex-col">
+                    <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Notas de evolución y feedback *</label>
                     <textarea 
                       rows={4} 
                       value={evaluacion.feedback}
@@ -682,29 +677,96 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
                     ></textarea>
                     
                     <button 
+                      type="button"
                       onClick={handleAgregarEvaluacion}
-                      disabled={evaluacion.nota === 0 && !evaluacion.feedback.trim()}
-                      className="w-full py-2.5 bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 font-bold text-xs uppercase tracking-wider rounded-lg transition-colors disabled:opacity-50"
+                      disabled={!isEvaluacionCompleta}
+                      className={`mt-auto w-full py-2.5 font-bold text-xs uppercase tracking-wider rounded-lg transition-all ${
+                        isEvaluacionCompleta
+                          ? 'bg-primary-700 hover:bg-primary-600 text-white border-2 border-transparent dark:bg-transparent dark:border-primary-500 dark:text-primary-500 dark:hover:bg-primary-600 dark:hover:text-white dark:shadow-[0_0_10px_rgba(212,64,99,0.3)]'
+                          : 'bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-300 opacity-50 cursor-not-allowed'
+                      }`}
                     >
                       GUARDAR EVALUACIÓN
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-bold uppercase flex items-center gap-2">
-                      <Sparkles size={16} className="text-indigo-500" /> Analizar Progreso con IA
-                    </h3>
-                    <button className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:text-indigo-700 bg-indigo-50 dark:bg-indigo-500/10 px-2 py-1 rounded">
-                      <Sparkles size={10} /> Generar con IA
-                    </button>
-                  </div>
+                <div className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-6 flex flex-col">
+                  <h3 className="font-bold uppercase mb-4 flex items-center gap-2">
+                    <span>🚦</span> Semáforo de Evaluación
+                  </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-4 leading-relaxed">
-                    La IA analizará el objetivo, el plan, las tareas completadas y el historial de evaluaciones para redactar un informe técnico consolidado y sugerir una nota de rendimiento.
+                    Selecciona el estado del semáforo que refuerza esta evaluación. Para registrar una evaluación debes elegir calificación (1-5), semáforo y nota de feedback.
                   </p>
-                  <div className="h-32 border border-dashed border-gray-300 dark:border-border-accent/30 rounded-lg flex items-center justify-center text-center p-4">
-                    <p className="text-xs text-gray-400 italic">Haz clic en &quot;Generar con IA&quot; para redactar un informe automático de progreso y recomendaciones tácticas.</p>
+
+                  <div className="mb-4">
+                    <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Estado Semáforo *</label>
+                    <div className="bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-border-accent/30 rounded-lg p-2.5 flex items-center justify-center gap-4 h-[42px]">
+                      <button 
+                        type="button"
+                        onClick={() => setEvaluacion({...evaluacion, semaforo: 'pendiente'})}
+                        title="Rojo: No se avanzó o hubo regresión"
+                        className={`w-5 h-5 rounded-full bg-red-500 transition-all ${evaluacion.semaforo === 'pendiente' ? 'ring-2 ring-red-500/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(239,68,68,0.5)]' : 'opacity-40 hover:opacity-80'}`}
+                      ></button>
+                      <button 
+                        type="button"
+                        onClick={() => setEvaluacion({...evaluacion, semaforo: 'en_desarrollo'})}
+                        title="Amarillo: El avance fue muy poco o no fue el esperado"
+                        className={`w-5 h-5 rounded-full bg-yellow-400 transition-all ${evaluacion.semaforo === 'en_desarrollo' ? 'ring-2 ring-yellow-400/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(250,204,21,0.5)]' : 'opacity-40 hover:opacity-80'}`}
+                      ></button>
+                      <button 
+                        type="button"
+                        onClick={() => setEvaluacion({...evaluacion, semaforo: 'completado'})}
+                        title="Verde: El avance es bueno, programado o mejor"
+                        className={`w-5 h-5 rounded-full bg-green-500 transition-all ${evaluacion.semaforo === 'completado' ? 'ring-2 ring-green-500/30 ring-offset-2 ring-offset-white dark:ring-offset-card opacity-100 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'opacity-40 hover:opacity-80'}`}
+                      ></button>
+                    </div>
+                  </div>
+
+                  <div className="mt-auto space-y-2">
+                    {[
+                      {
+                        value: 'pendiente' as EstadoObjetivo,
+                        label: 'Rojo',
+                        desc: 'No se avanzó o hubo regresión.',
+                        dot: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.5)]',
+                        activeBorder: 'border-red-500/40 bg-red-500/5 text-red-600 dark:text-red-400'
+                      },
+                      {
+                        value: 'en_desarrollo' as EstadoObjetivo,
+                        label: 'Amarillo',
+                        desc: 'El avance fue muy poco o no fue el esperado.',
+                        dot: 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.5)]',
+                        activeBorder: 'border-yellow-400/40 bg-yellow-400/5 text-yellow-600 dark:text-yellow-400'
+                      },
+                      {
+                        value: 'completado' as EstadoObjetivo,
+                        label: 'Verde',
+                        desc: 'El avance es bueno, programado o mejor.',
+                        dot: 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.5)]',
+                        activeBorder: 'border-green-500/40 bg-green-500/5 text-green-600 dark:text-green-400'
+                      }
+                    ].map(item => {
+                      const isSelected = evaluacion.semaforo === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => setEvaluacion({ ...evaluacion, semaforo: item.value })}
+                          className={`w-full text-left px-3 py-2 rounded-lg border transition-all flex items-center gap-3 ${
+                            isSelected
+                              ? item.activeBorder
+                              : 'border-gray-200 dark:border-border-accent/30 bg-gray-50/50 dark:bg-white/[0.02] hover:bg-gray-100 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300'
+                          }`}
+                        >
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.dot} ${isSelected ? 'opacity-100' : 'opacity-60'}`} />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold uppercase tracking-wide">{item.label}</div>
+                            <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{item.desc}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -721,28 +783,56 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {historialEvaluaciones.map((ev, i) => (
-                      <div key={ev.id || i} className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-4 flex gap-4 relative group">
-                        <div className="shrink-0 flex flex-col items-center justify-center bg-gray-50 dark:bg-white/5 px-3 py-2 rounded-lg">
-                          <span className="text-xs font-bold text-gray-400 mb-1">{ev.date}</span>
-                          <div className="flex gap-0.5 text-yellow-400">
-                            {[1,2,3,4,5].map(star => (
-                              <span key={star} className={`text-[10px] ${star <= ev.nota ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'}`}>★</span>
-                            ))}
+                    {historialEvaluaciones.map((ev, i) => {
+                      const semaforoColor =
+                        ev.semaforo === 'completado'
+                          ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.5)]'
+                          : ev.semaforo === 'en_desarrollo'
+                          ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.5)]'
+                          : ev.semaforo === 'pendiente'
+                          ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.5)]'
+                          : null;
+                      const semaforoLabel =
+                        ev.semaforo === 'completado'
+                          ? 'Verde: El avance es bueno, programado o mejor'
+                          : ev.semaforo === 'en_desarrollo'
+                          ? 'Amarillo: El avance fue muy poco o no fue el esperado'
+                          : ev.semaforo === 'pendiente'
+                          ? 'Rojo: No se avanzó o hubo regresión'
+                          : null;
+
+                      return (
+                        <div key={ev.id || i} className="bg-white dark:bg-card border border-gray-200 dark:border-border-accent/30 rounded-xl p-4 flex gap-4 relative group">
+                          <div className="shrink-0 flex flex-col items-center justify-center bg-gray-50 dark:bg-white/5 px-3 py-2 rounded-lg min-w-[104px]">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              {semaforoColor && (
+                                <span
+                                  title={semaforoLabel || ''}
+                                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${semaforoColor}`}
+                                />
+                              )}
+                              <span className="text-xs font-bold text-gray-400">{ev.date}</span>
+                            </div>
+                            <div className="flex gap-0.5 text-yellow-400">
+                              {[1,2,3,4,5].map(star => (
+                                <span key={star} className={`text-[10px] ${star <= ev.nota ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'}`}>★</span>
+                              ))}
+                            </div>
                           </div>
+                          <div className="flex-1 text-sm text-gray-600 dark:text-gray-300 pr-6">
+                            {ev.feedback || <span className="italic text-gray-400">Sin comentarios adicionales.</span>}
+                          </div>
+                          <button 
+                            type="button"
+                            onClick={() => handleEliminarEvaluacion(ev.id)}
+                            className="absolute right-4 top-4 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1"
+                            title="Eliminar evaluación"
+                          >
+                            <Trash2 size={16} />
+                          </button>
                         </div>
-                        <div className="flex-1 text-sm text-gray-600 dark:text-gray-300">
-                          {ev.feedback || <span className="italic text-gray-400">Sin comentarios adicionales.</span>}
-                        </div>
-                        <button 
-                          onClick={() => handleEliminarEvaluacion(ev.id)}
-                          className="absolute right-4 top-4 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1"
-                          title="Eliminar evaluación"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

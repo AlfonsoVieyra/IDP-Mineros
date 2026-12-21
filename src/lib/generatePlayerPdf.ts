@@ -77,7 +77,6 @@ function getLatestEvaluation(obj: ObjetivoIDP): {
 } | null {
   const history = parseEvaluaciones(obj.historial_evaluaciones);
   if (history.length > 0) {
-    // handleAgregarEvaluacion prepends new items; if dates differ, pick most recent date/entry
     const sorted = [...history].sort((a, b) => {
       const ta = a.date ? new Date(a.date).getTime() : 0;
       const tb = b.date ? new Date(b.date).getTime() : 0;
@@ -117,13 +116,19 @@ function getInitials(nombre: string, apellidos?: string | null): string {
     .join('');
 }
 
-export function generatePlayerPdf(player: PlayerProfile): void {
-  const printWindow = window.open('', '_blank', 'width=1024,height=768');
-  if (!printWindow) {
-    alert('Permite las ventanas emergentes para generar el PDF del jugador.');
-    return;
-  }
+function isMobileOrTabletDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isIPadOS = /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  const isAndroid = /Android/i.test(ua);
+  return isIOS || isIPadOS || isAndroid;
+}
 
+function buildPlayerPdfHtml(
+  player: PlayerProfile,
+  options: { includeToolbar: boolean; autoPrint: boolean }
+): string {
   const origin = window.location.origin;
   const logoUrl = `${origin}/logo.png`;
   const fullName = `${player.nombre} ${player.apellidos || ''}`.trim();
@@ -257,11 +262,43 @@ export function generatePlayerPdf(player: PlayerProfile): void {
           })
           .join('');
 
-  const html = `<!DOCTYPE html>
+  const toolbarHtml = options.includeToolbar
+    ? `
+  <div class="toolbar no-print">
+    <div class="toolbar-info">
+      <div class="toolbar-title">Vista previa PDF · ${escapeHtml(fullName)}</div>
+      <div class="toolbar-hint">Toca &quot;Guardar / Imprimir PDF&quot; y elige &quot;Guardar como PDF&quot;.</div>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn" onclick="if (window.history.length > 1 && !window.opener) { window.history.back(); } else { window.close(); }">Cerrar</button>
+      <button type="button" class="btn btn-primary" onclick="window.print()">Guardar / Imprimir PDF</button>
+    </div>
+  </div>`
+    : '';
+
+  const autoPrintScript = options.autoPrint
+    ? `
+  <script>
+    window.addEventListener('load', function() {
+      const imgs = Array.from(document.images);
+      const waitImages = imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+        img.addEventListener('load', res, { once: true });
+        img.addEventListener('error', res, { once: true });
+      }));
+      Promise.all(waitImages).then(() => {
+        setTimeout(() => {
+          try { window.print(); } catch (e) {}
+        }, 250);
+      });
+    });
+  </script>`
+    : '';
+
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IDP - ${escapeHtml(fullName)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -287,6 +324,7 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       color: #f8fafc;
       font-size: ${isCompactMode ? '10px' : '11px'};
       line-height: 1.4;
+      -webkit-text-size-adjust: 100%;
     }
 
     .toolbar {
@@ -296,23 +334,36 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 10px 20px;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 16px;
+      padding-top: max(10px, env(safe-area-inset-top));
       background: #0f172a;
       border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .toolbar-info {
+      min-width: 0;
     }
 
     .toolbar-title {
       font-size: 12px;
       font-weight: 700;
       letter-spacing: 0.04em;
-      color: #cbd5e1;
+      color: #f1f5f9;
       text-transform: uppercase;
+    }
+
+    .toolbar-hint {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
     }
 
     .toolbar-actions {
       display: flex;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .btn {
@@ -321,9 +372,12 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       color: #e2e8f0;
       font-size: 12px;
       font-weight: 700;
-      padding: 7px 14px;
+      padding: 10px 14px;
+      min-height: 40px;
       border-radius: 8px;
       cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
     }
 
     .btn-primary {
@@ -348,6 +402,7 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       padding-bottom: 8px;
       border-bottom: 1px solid rgba(56, 189, 248, 0.25);
     }
@@ -545,6 +600,8 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.2);
       padding-bottom: 5px;
       margin-bottom: 2px;
@@ -593,7 +650,8 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px;
       margin-bottom: 5px;
     }
 
@@ -776,6 +834,7 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       border-radius: 6px;
       padding: 2px 6px;
       margin-bottom: 5px;
+      max-width: 100%;
     }
 
     .eval-feedback {
@@ -803,6 +862,8 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
       font-size: 8.5px;
       color: #64748b;
       letter-spacing: 0.04em;
@@ -811,6 +872,42 @@ export function generatePlayerPdf(player: PlayerProfile): void {
 
     .footer strong {
       color: #d44063;
+    }
+
+    /* Vista previa cómoda en celular y tablet (sin afectar el PDF impreso) */
+    @media screen and (max-width: 600px) {
+      .toolbar-actions {
+        width: 100%;
+      }
+      .toolbar-actions .btn {
+        flex: 1;
+        text-align: center;
+      }
+      .page {
+        padding: 14px 12px 24px;
+      }
+      .obj-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media screen and (max-width: 480px) {
+      .player-header {
+        flex-direction: column;
+        text-align: center;
+        padding: 14px 12px;
+      }
+      .player-title-row,
+      .chips-group {
+        justify-content: center;
+      }
+      .brand-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .brand-date {
+        text-align: left;
+      }
     }
 
     @media print {
@@ -832,17 +929,14 @@ export function generatePlayerPdf(player: PlayerProfile): void {
         margin: 0 !important;
         background: #0b0f19 !important;
       }
+      .obj-grid {
+        grid-template-columns: 1fr 1fr !important;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="toolbar no-print">
-    <div class="toolbar-title">Vista previa de impresión · ${escapeHtml(fullName)}</div>
-    <div class="toolbar-actions">
-      <button class="btn" onclick="window.close()">Cerrar</button>
-      <button class="btn btn-primary" onclick="window.print()">Guardar / Imprimir PDF</button>
-    </div>
-  </div>
+  ${toolbarHtml}
 
   <main class="page">
     <header class="brand-bar">
@@ -920,23 +1014,110 @@ export function generatePlayerPdf(player: PlayerProfile): void {
       <span>Documento generado el ${escapeHtml(todayFormatted)}</span>
     </footer>
   </main>
-
-  <script>
-    window.addEventListener('load', function() {
-      const imgs = Array.from(document.images);
-      const waitImages = imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
-        img.addEventListener('load', res, { once: true });
-        img.addEventListener('error', res, { once: true });
-      }));
-      Promise.all(waitImages).then(() => {
-        setTimeout(() => window.print(), 250);
-      });
-    });
-  </script>
+  ${autoPrintScript}
 </body>
 </html>`;
+}
 
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
+function openInlinePdfOverlay(player: PlayerProfile): void {
+  const existing = document.getElementById('idp-pdf-overlay');
+  if (existing) existing.remove();
+
+  const fullName = `${player.nombre} ${player.apellidos || ''}`.trim();
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
+
+  const overlay = document.createElement('div');
+  overlay.id = 'idp-pdf-overlay';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;background:#0b0f19;';
+
+  const bar = document.createElement('div');
+  bar.style.cssText =
+    'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:#0f172a;border-bottom:1px solid rgba(56,189,248,0.28);flex-shrink:0;';
+
+  const info = document.createElement('div');
+  info.style.cssText = 'min-width:0;';
+  info.innerHTML = `
+    <div style="font-family:Inter,system-ui,sans-serif;font-size:12px;font-weight:700;color:#f1f5f9;text-transform:uppercase;letter-spacing:0.04em;">Vista previa PDF · ${escapeHtml(fullName)}</div>
+    <div style="font-family:Inter,system-ui,sans-serif;font-size:11px;color:#94a3b8;margin-top:2px;">Toca &quot;Guardar / Imprimir PDF&quot; y elige &quot;Guardar como PDF&quot;.</div>
+  `;
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;flex:1 1 auto;justify-content:flex-end;';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'Cerrar';
+  closeBtn.style.cssText =
+    'border:1px solid rgba(148,163,184,0.35);background:#131828;color:#e2e8f0;font-family:Inter,system-ui,sans-serif;font-size:12px;font-weight:700;padding:10px 14px;min-height:42px;border-radius:8px;cursor:pointer;touch-action:manipulation;';
+
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.textContent = 'Guardar / Imprimir PDF';
+  printBtn.style.cssText =
+    'border:1px solid #d44063;background:#d44063;color:#ffffff;font-family:Inter,system-ui,sans-serif;font-size:12px;font-weight:700;padding:10px 14px;min-height:42px;border-radius:8px;cursor:pointer;touch-action:manipulation;';
+
+  const iframe = document.createElement('iframe');
+  iframe.title = `PDF ${fullName}`;
+  iframe.style.cssText =
+    'flex:1;width:100%;border:0;background:#0b0f19;-webkit-overflow-scrolling:touch;';
+  iframe.srcdoc = buildPlayerPdfHtml(player, { includeToolbar: false, autoPrint: false });
+
+  closeBtn.onclick = () => {
+    document.body.style.overflow = prevOverflow;
+    overlay.remove();
+  };
+
+  printBtn.onclick = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } catch {
+      alert('No se pudo abrir el diálogo de impresión en este navegador. Intenta abrir la página en Safari o Chrome.');
+    }
+  };
+
+  actions.appendChild(closeBtn);
+  actions.appendChild(printBtn);
+  bar.appendChild(info);
+  bar.appendChild(actions);
+  overlay.appendChild(bar);
+  overlay.appendChild(iframe);
+  document.body.appendChild(overlay);
+}
+
+export function generatePlayerPdf(player: PlayerProfile): void {
+  const isTouchDevice = isMobileOrTabletDevice();
+
+  // Intentamos abrir nueva pestaña sin dimensiones fijas (mejor compatibilidad móvil/tablet)
+  let printWindow: Window | null = null;
+  try {
+    printWindow = window.open('', '_blank');
+  } catch {
+    printWindow = null;
+  }
+
+  // Fallback automático si el navegador móvil/tablet bloquea popups (ej. iOS Safari / WebView)
+  if (!printWindow) {
+    openInlinePdfOverlay(player);
+    return;
+  }
+
+  try {
+    const html = buildPlayerPdfHtml(player, {
+      includeToolbar: true,
+      autoPrint: !isTouchDevice,
+    });
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+  } catch {
+    try {
+      printWindow.close();
+    } catch {
+      // ignorar
+    }
+    openInlinePdfOverlay(player);
+  }
 }

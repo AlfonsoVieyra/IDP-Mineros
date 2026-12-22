@@ -151,7 +151,7 @@ function buildPlayerPdfHtml(
       ? activeObjectives
           .map((obj) => {
             const meta = getSemaforoMeta(obj.estado);
-            return `<span class="summary-dot" style="background:${meta.color};box-shadow:0 0 6px ${meta.border};"></span>`;
+            return `<span class="summary-dot" style="background:${meta.color};"></span>`;
           })
           .join('')
       : `<span class="summary-dot" style="background:#475569;"></span>`;
@@ -536,6 +536,8 @@ function buildPlayerPdfHtml(
       height: 10px;
       border-radius: 50%;
       display: inline-block;
+      flex-shrink: 0;
+      box-shadow: none !important;
     }
 
     .player-team {

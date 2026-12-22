@@ -6,10 +6,11 @@ import { Plantilla } from '@/types/database';
 interface NewPlayerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: (savedPlayerId?: string) => void;
   initialData?: PlayerProfile | null;
 }
 
-export default function NewPlayerModal({ isOpen, onClose, initialData }: NewPlayerModalProps) {
+export default function NewPlayerModal({ isOpen, onClose, onSaved, initialData }: NewPlayerModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -98,8 +99,11 @@ export default function NewPlayerModal({ isOpen, onClose, initialData }: NewPlay
       if (error) throw error;
       
       onClose();
-      // Recargar la página para ver el cambio
-      window.location.reload();
+      if (onSaved) {
+        onSaved();
+      } else {
+        window.location.reload();
+      }
     } catch (e) {
       console.error(e);
       alert('Error al eliminar jugador');
@@ -225,7 +229,11 @@ export default function NewPlayerModal({ isOpen, onClose, initialData }: NewPlay
       }
 
       onClose();
-      window.location.reload();
+      if (onSaved) {
+        onSaved(playerId);
+      } else {
+        window.location.reload();
+      }
       
     } catch (error) {
       console.error('Error guardando jugador en Supabase:', error);

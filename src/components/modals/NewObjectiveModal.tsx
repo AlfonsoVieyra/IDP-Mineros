@@ -9,12 +9,13 @@ interface NewObjectiveModalProps {
   player: PlayerProfile;
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: () => void;
   initialData?: any;
 }
 
 type TabType = 'OBJETIVO' | 'ACCIONES' | 'EVALUACIONES';
 
-export default function NewObjectiveModal({ player, isOpen, onClose, initialData }: NewObjectiveModalProps) {
+export default function NewObjectiveModal({ player, isOpen, onClose, onSaved, initialData }: NewObjectiveModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>('OBJETIVO');
 
   // ESTADO DEL FORMULARIO PRINCIPAL
@@ -198,7 +199,11 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
 
       alert('¡Objetivo guardado exitosamente en Supabase!');
       onClose();
-      window.location.reload(); // Recargar para ver el objetivo
+      if (onSaved) {
+        onSaved();
+      } else {
+        window.location.reload();
+      }
       
     } catch (error) {
       console.error('Error guardando objetivo en Supabase:', error);
@@ -220,8 +225,11 @@ export default function NewObjectiveModal({ player, isOpen, onClose, initialData
       if (error) throw error;
       
       onClose();
-      // Recargar la página para ver el cambio
-      window.location.reload();
+      if (onSaved) {
+        onSaved();
+      } else {
+        window.location.reload();
+      }
     } catch (e) {
       console.error(e);
       alert('Error al eliminar objetivo');

@@ -25,8 +25,10 @@ export default function Home() {
 
   const supabase = createClient();
 
-  const loadPlayers = useCallback(async () => {
-    setLoading(true);
+  const loadPlayers = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       // Verificar rol del usuario primero
       const { data: { user } } = await supabase.auth.getUser();
@@ -91,6 +93,12 @@ export default function Home() {
         setPlayers(formattedPlayers);
         setSelectedPlayerId(prev => {
           if (prev && formattedPlayers.some(p => p.id === prev)) return prev;
+          if (typeof window !== 'undefined') {
+            const savedPlayerId = sessionStorage.getItem('idp_selected_player_id');
+            if (savedPlayerId && formattedPlayers.some(p => p.id === savedPlayerId)) {
+              return savedPlayerId;
+            }
+          }
           let defaultId = formattedPlayers[0]?.id || null;
           if (typeof window !== 'undefined') {
             const savedTeam = localStorage.getItem('idp_team_filter');
@@ -121,7 +129,7 @@ export default function Home() {
   }, [supabase, router]);
 
   useEffect(() => {
-    loadPlayers();
+    loadPlayers(false);
   }, [loadPlayers]);
 
   const selectedPlayer = players.find(p => p.id === selectedPlayerId) || null;
@@ -149,6 +157,9 @@ export default function Home() {
         selectedPlayerId={selectedPlayerId} 
         onSelectPlayer={(id) => {
           setSelectedPlayerId(id);
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem('idp_selected_player_id', id);
+          }
           setMobileView('panel');
         }} 
         onNewPlayer={() => setIsNewPlayerModalOpen(true)}
@@ -195,6 +206,12 @@ export default function Home() {
             setIsModalOpen(false);
             setEditObjectiveId(null);
           }}
+          onSaved={() => {
+            if (selectedPlayer?.id && typeof window !== 'undefined') {
+              sessionStorage.setItem('idp_selected_player_id', selectedPlayer.id);
+            }
+            loadPlayers(true);
+          }}
           initialData={editObjectiveId ? selectedPlayer.objetivos.find(o => o.id === editObjectiveId) : null}
         />
       )}
@@ -204,6 +221,15 @@ export default function Home() {
         onClose={() => {
           setIsNewPlayerModalOpen(false);
           setEditPlayerMode(false);
+        }}
+        onSaved={(savedId) => {
+          if (savedId) {
+            setSelectedPlayerId(savedId);
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem('idp_selected_player_id', savedId);
+            }
+          }
+          loadPlayers(true);
         }}
         initialData={editPlayerMode ? selectedPlayer : null}
       />
